@@ -28,7 +28,25 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
-var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings { SecretKey = "FALLBACK_SECRET_KEY_MIN_32_CHARACTERS_LONG_ENOUGH" };
+var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>()
+    ?? throw new InvalidOperationException(
+        $"Missing required configuration section: '{JwtSettings.SectionName}'.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+    throw new InvalidOperationException("JWT SecretKey is required.");
+
+if (Encoding.UTF8.GetByteCount(jwtSettings.SecretKey) < 32)
+    throw new InvalidOperationException("JWT SecretKey must be at least 32 bytes when UTF-8 encoded.");
+
+if (!builder.Environment.IsDevelopment() &&
+    jwtSettings.SecretKey.Contains("THIS_IS_A_DEVELOPMENT_SECRET_KEY", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("The development JWT SecretKey is not allowed outside Development.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Issuer))
+    throw new InvalidOperationException("JWT Issuer is required.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Audience))
+    throw new InvalidOperationException("JWT Audience is required.");
 
 builder.Services.AddAuthentication(options =>
     {
@@ -86,7 +104,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-await DatabaseSeeder.MigrateAndSeedAsync(app.Services);
+await DatabaseSeeder.MigrateAndSeedAsync(app.Services, app.Configuration);
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 

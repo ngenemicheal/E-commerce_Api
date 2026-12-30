@@ -5,7 +5,7 @@
 > side-by-side provider toggle, ASP.NET Core Identity + JWT auth, Swagger UI, 161 automated tests
 > (domain / application / integration with Testcontainers), a 5-service Docker Compose stack,
 > **GitHub Actions CI (build + test on every push / PR) and CD (tag → SSH deploy to AWS EC2 + managed RDS)**.
-> Live deployment at http://13.246.197.212:8080/swagger.
+> Live deployment at 
 
 ---
 
