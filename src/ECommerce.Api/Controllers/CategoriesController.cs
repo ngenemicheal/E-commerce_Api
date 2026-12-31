@@ -20,7 +20,6 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet]
-    [EndpointSummary("List catalog categories")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<CategoryResponse>))]
     public async Task<ActionResult<List<CategoryResponse>>> List(CancellationToken ct)
@@ -29,7 +28,6 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet("{id:guid}", Name = nameof(GetCategoryById))]
-    [EndpointSummary("Get category details by ID")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CategoryDetailResponse))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -39,7 +37,6 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPost]
-    [EndpointSummary("Create a catalog category")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(CategoryResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -53,7 +50,6 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [EndpointSummary("Update a category; use the same ID in the path and body")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CategoryResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -73,7 +69,6 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [EndpointSummary("Delete a category")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

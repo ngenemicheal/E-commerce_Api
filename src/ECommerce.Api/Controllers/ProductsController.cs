@@ -21,7 +21,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
-    [EndpointSummary("Browse products by page, category, or search term")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedResponse<ProductResponse>))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -36,7 +35,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("{id:guid}", Name = nameof(GetProductById))]
-    [EndpointSummary("Get product details by ID")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ProductDetailResponse))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -46,7 +44,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("slug/{slug}")]
-    [EndpointSummary("Find a product by its catalog slug")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ProductDetailResponse))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -56,7 +53,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
-    [EndpointSummary("Create a product in a category")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(ProductResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -70,7 +66,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [EndpointSummary("Update a product; use the same ID in the path and body")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ProductResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -90,7 +85,6 @@ public class ProductsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [EndpointSummary("Remove a product from the catalog")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

@@ -19,7 +19,6 @@ public class IdentityController : ControllerBase
     }
 
     [HttpPost("register")]
-    [EndpointSummary("Register a customer and receive an access token")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AuthResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -30,7 +29,6 @@ public class IdentityController : ControllerBase
     }
 
     [HttpPost("login")]
-    [EndpointSummary("Exchange an email and password for an access token")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AuthResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -41,7 +39,6 @@ public class IdentityController : ControllerBase
     }
 
     [HttpGet("me")]
-    [EndpointSummary("View your profile and assigned roles")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserProfileResponse))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
