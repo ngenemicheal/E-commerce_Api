@@ -89,17 +89,10 @@ builder.Services.AddSwaggerGen(options =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Enter 'Bearer {your-token}' (e.g. 'Bearer eyJhbGc…'). Token from POST /api/identity/login"
+        Description = "Paste the token returned by register or login, without the Bearer prefix."
     });
 
-    options.AddSecurityRequirement(document =>
-    {
-        var bearerSchemeRef = new OpenApiSecuritySchemeReference(referenceId: "Bearer", hostDocument: document);
-        return new OpenApiSecurityRequirement
-        {
-            { bearerSchemeRef, new List<string>() }
-        };
-    });
+    options.OperationFilter<SwaggerAccessFilter>();
 });
 
 var app = builder.Build();
