@@ -287,6 +287,43 @@ git commit -m "test: remove nullable reference warnings"
 - Confirm whether this project falls under the community thresholds before paying for
   anything.
 
+### Decision (2026-12-31, Stage 4 — COMPLETE)
+
+**Chosen option: Pin back to 12.5.0 (Apache-2.0).**
+
+Reasoning:
+- 12.5.0 is the last release published under Apache-2.0, so it carries no revenue,
+  capital, or distribution obligations. It is the only option that is permanently
+  cost-free and legally clean for distribution without procurement or legal review.
+- Keeping 15.0.0 on the community tier is documentation-only but conditional on
+  staying below Lucky Penny Software's published revenue/capital thresholds; that is
+  a recurring compliance check, and the API startup log already shows the unlicensed
+  `LuckyPennySoftware.MediatR.License` warning, so the current deployment is outside
+  the free-use intent.
+- A commercial licence key is the cleanest long-term path but does not fit the
+  project at this stage and would require the key to live in configuration.
+- Replacing MediatR touches 31 files and is a project, not a stage.
+
+Implementation:
+- [ECommerce.Application.csproj](file:///home/michael/projects/learning/c#/E-commerce_Api/src/ECommerce.Application/ECommerce.Application.csproj)
+  `MediatR` pinned from `15.0.0` to `12.5.0`.
+- The registration surface (`services.AddMediatR` / `cfg.RegisterServicesFromAssembly` /
+  `cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>), ServiceLifetime.Scoped)`)
+  and `IPipelineBehavior<,>` / `RequestHandlerDelegate<>` are API-compatible; the
+  solution builds with 0 warnings.
+- No licence key is required or added; nothing licence-related is committed to Git.
+
+Verified:
+- `dotnet build -c Release --no-incremental`: 0 warnings, 0 errors.
+- `dotnet test -c Release --no-build -m:1`: 170 passed (116 domain, 32 application,
+  22 integration).
+- Resolved version confirmed via `dotnet list package` and `dotnet nuget why`
+  (MediatR v12.5.0 in both the `ECommerce.Application` and `ECommerce.Api` graphs).
+
+Residual risk / review date:
+- 12.5.0 will not receive upstream fixes. Re-evaluate if a security issue is
+  disclosed in 12.5.0, or if the project's scale changes the licensing calculus.
+
 ### Required Outcomes
 - The chosen option is written into this playbook, with the date and the reasoning.
 - The implementation matches the choice, and if a licence key is used it is supplied
@@ -341,6 +378,57 @@ curl -sSI https://e-commerce-api-k160.onrender.com/api/categories | head -20
   extra round trip, and non-following clients (health checks) can fail.
 
 Look for `Failed to determine the https port for redirect` in the Render logs.
+
+### Investigation Result (2026-12-31)
+
+Hosted probe (recorded before any change):
+- `curl -sSI https://e-commerce-api-k160.onrender.com/api/categories` did **not**
+  complete. DNS resolves the host to Cloudflare in front of Render
+  (`gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net`), but the TLS handshake to
+  `216.24.57.18:443` timed out after 120 s on repeated attempts. General outbound
+  HTTPS works from this machine (`example.com` -> `200`), so this is the Render service
+  being suspended/cold on the free tier, not a local network problem. The hosted
+  redirect check therefore could not be observed directly; re-run it after the next
+  deploy.
+- Reproduced the scenario locally instead: run the API in Production with
+  `--no-launch-profile` and only an HTTP URL (`ASPNETCORE_URLS=http://localhost:5080`),
+  against the local Postgres/Mongo from `docker-compose.yml`.
+
+Local Production run, after the fix:
+- `Hosting environment: Production`, `Now listening on: http://localhost:5080`.
+- `GET /api/categories` -> `200`, `num_redirects=0`.
+- `/swagger/index.html` -> `200`, `/swagger/v1/swagger.json` -> `200`.
+- No `Failed to determine the https port for redirect` (or any `HttpsPolicy`) warning
+  in the startup log.
+
+Root cause confirmed: Render terminates TLS at its edge and forwards plain HTTP to the
+container, so `UseHttpsRedirection()` has no HTTPS port to redirect to.
+
+### Decision (2026-12-31, Stage 5 — COMPLETE)
+
+**Chosen option: Option A (minimal).**
+
+Reasoning:
+- Render already enforces HTTPS at the edge and redirects HTTP clients itself, so the
+  app gains nothing by redirecting a second time; skipping the middleware in Production
+  is the smallest change that removes the warning and the pointless extra hop.
+- Option A changes no trust boundary. Option B (`UseForwardedHeaders` with
+  `KnownProxies`/`KnownNetworks` cleared) trusts whatever `X-Forwarded-Proto` the
+  caller sends; that is only safe while the container is unreachable except through the
+  proxy. That assumption is avoidable when the simpler option is sufficient.
+
+Implementation:
+- [Program.cs](file:///home/michael/projects/learning/c#/E-commerce_Api/src/ECommerce.Api/Program.cs)
+  calls `app.UseHttpsRedirection()` only when the environment is not Production, with a
+  comment recording why.
+
+Residual risk / review date:
+- If the app is ever hosted somewhere that does not terminate TLS in front of it, the
+  redirect must be re-enabled for that environment. Re-check if the hosting topology
+  changes.
+
+Hosted smoke test (deferred): re-run `curl -sSI https://e-commerce-api-k160.onrender.com/api/categories`
+after deploying this branch, since the service was unreachable during the investigation.
 
 ### Option A: Minimal
 - Call `UseHttpsRedirection()` only outside Production, since Render already enforces
@@ -417,20 +505,33 @@ git add README.md Restructure.md FollowUp-Playbook.md
 git commit -m "docs: align deployment documentation with the current pipeline"
 ```
 
+### Completion (2026-12-31, Stage 6 — COMPLETE)
+
+- The README's GHCR walkthrough is now headed **Continuous Integration (current state)**
+  with the current single `Build + Test` job described, and the GHCR `docker_push` job
+  is explicitly marked **Retired**; the historical walkthrough is kept for reference
+  under a "GHCR job retired" banner.
+- Test counts in the README were aligned with the current suite: **170** total
+  (116 domain, 32 application, 22 integration).
+- The MediatR decision, the Render HTTPS/proxy behavior, and the free-tier cold start
+  are documented in the README's "Hosted deployment: Render + Neon" section.
+- Stages 4 and 5 above are recorded as complete with their decisions and dates.
+
 ## Sequencing And Risk
 
-| Stage | Risk | Blocks | Notes |
-|---|---|---|---|
-| 0 | None | nothing | measurement only |
-| 1 | Low | Stage 4 | behaviour-preserving pins |
-| 2 | Medium | nothing | touches Identity and EF |
-| 3 | Low | nothing | tests only |
-| 4 | High | nothing | may become its own project |
-| 5 | Medium | nothing | runtime behaviour on the hosted service |
-| 6 | Low | nothing | documentation and merge |
+| Stage | Risk | Blocks | Status | Notes |
+|---|---|---|---|---|
+| 0 | None | nothing | ✅ complete | measurement only |
+| 1 | Low | Stage 4 | ✅ complete | behaviour-preserving pins |
+| 2 | Medium | nothing | ✅ complete | touches Identity and EF |
+| 3 | Low | nothing | ✅ complete | tests only |
+| 4 | High | nothing | ✅ complete | split to `chore/mediatr-license`; decision = pin 12.5.0 |
+| 5 | Medium | nothing | ✅ complete | `chore/render-proxy-and-docs`; Option A |
+| 6 | Low | nothing | ✅ complete | documentation + merge |
 
-Stages 1 through 3 are independent of 4 and 5 and can be done in one sitting.
-Stage 4 needs a decision from the project owner before any code is written.
+Stages 1 through 3 were delivered on `chore/followup-hardening`; Stage 4 on
+`chore/mediatr-license`; Stages 5 and 6 on `chore/render-proxy-and-docs`. Each branch
+is promoted `-> dev -> main`, then `main` is synced back to `dev`.
 
 ## Handoff Prompt For Any Agent
 
