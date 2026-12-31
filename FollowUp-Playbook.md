@@ -287,6 +287,43 @@ git commit -m "test: remove nullable reference warnings"
 - Confirm whether this project falls under the community thresholds before paying for
   anything.
 
+### Decision (2026-12-31, Stage 4 — COMPLETE)
+
+**Chosen option: Pin back to 12.5.0 (Apache-2.0).**
+
+Reasoning:
+- 12.5.0 is the last release published under Apache-2.0, so it carries no revenue,
+  capital, or distribution obligations. It is the only option that is permanently
+  cost-free and legally clean for distribution without procurement or legal review.
+- Keeping 15.0.0 on the community tier is documentation-only but conditional on
+  staying below Lucky Penny Software's published revenue/capital thresholds; that is
+  a recurring compliance check, and the API startup log already shows the unlicensed
+  `LuckyPennySoftware.MediatR.License` warning, so the current deployment is outside
+  the free-use intent.
+- A commercial licence key is the cleanest long-term path but does not fit the
+  project at this stage and would require the key to live in configuration.
+- Replacing MediatR touches 31 files and is a project, not a stage.
+
+Implementation:
+- [ECommerce.Application.csproj](file:///home/michael/projects/learning/c#/E-commerce_Api/src/ECommerce.Application/ECommerce.Application.csproj)
+  `MediatR` pinned from `15.0.0` to `12.5.0`.
+- The registration surface (`services.AddMediatR` / `cfg.RegisterServicesFromAssembly` /
+  `cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>), ServiceLifetime.Scoped)`)
+  and `IPipelineBehavior<,>` / `RequestHandlerDelegate<>` are API-compatible; the
+  solution builds with 0 warnings.
+- No licence key is required or added; nothing licence-related is committed to Git.
+
+Verified:
+- `dotnet build -c Release --no-incremental`: 0 warnings, 0 errors.
+- `dotnet test -c Release --no-build -m:1`: 170 passed (116 domain, 32 application,
+  22 integration).
+- Resolved version confirmed via `dotnet list package` and `dotnet nuget why`
+  (MediatR v12.5.0 in both the `ECommerce.Application` and `ECommerce.Api` graphs).
+
+Residual risk / review date:
+- 12.5.0 will not receive upstream fixes. Re-evaluate if a security issue is
+  disclosed in 12.5.0, or if the project's scale changes the licensing calculus.
+
 ### Required Outcomes
 - The chosen option is written into this playbook, with the date and the reasoning.
 - The implementation matches the choice, and if a licence key is used it is supplied
