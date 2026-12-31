@@ -177,6 +177,11 @@ unset db email admin_password
 
 ## Stage 3: Deploy Branch To Render
 
+**Status: Deployed.** The operator confirmed that the Render service started and
+the hosted routes they tried worked at https://e-commerce-api-k160.onrender.com
+([Swagger UI](https://e-commerce-api-k160.onrender.com/swagger/)). Verify the
+deployed branch/commit and health-check status in Render before final handoff.
+
 ### Goal
 - Deploy the Dockerized API from the migration branch to Render using Neon.
 
@@ -223,6 +228,13 @@ unset db email admin_password
 - missing production env vars causing startup failure
 
 ## Stage 4: Hosted Functional Testing
+
+**Status: Hosted functional checks passed (operator verified).** A customer
+checked out and retrieved the order, was denied access to an admin-only action,
+and could retrieve the same order with its items after a Render restart.
+The idle interval was unknown and the first-request latency was not measured;
+there is no verified cold-start timing. Separately observed application bugs
+are deferred until after the migration.
 
 ### Goal
 - Validate the hosted API behavior end to end.

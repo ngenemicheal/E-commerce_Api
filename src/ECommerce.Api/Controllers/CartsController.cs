@@ -20,6 +20,7 @@ public class CartsController : ControllerBase
     }
 
     [HttpGet("me")]
+    [EndpointSummary("View your cart and totals")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CartResponse))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<CartResponse>> GetMyCart(CancellationToken ct)
@@ -28,6 +29,7 @@ public class CartsController : ControllerBase
     }
 
     [HttpPost("me/items")]
+    [EndpointSummary("Add a product and quantity to your cart")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CartResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -39,6 +41,7 @@ public class CartsController : ControllerBase
     }
 
     [HttpPut("me/items/{productId:guid}")]
+    [EndpointSummary("Set the quantity for a product already in your cart")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CartResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -56,6 +59,7 @@ public class CartsController : ControllerBase
     }
 
     [HttpDelete("me/items/{productId:guid}")]
+    [EndpointSummary("Remove one product from your cart")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CartResponse))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<CartResponse>> RemoveItem([FromRoute] Guid productId, CancellationToken ct)
@@ -64,6 +68,7 @@ public class CartsController : ControllerBase
     }
 
     [HttpDelete("me")]
+    [EndpointSummary("Remove all items from your cart")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CartResponse))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<CartResponse>> Clear(CancellationToken ct)

@@ -79,7 +79,23 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "E-Commerce API",
         Version = "v1",
-        Description = "Clean Architecture .NET 10 E-commerce API"
+        Description = """
+            Browse the catalog, manage your cart, and place orders. **Try it out** uses the API you are viewing:
+            writes on the [hosted service](https://e-commerce-api-k160.onrender.com/swagger/) change real data.
+
+            ### Try a checkout
+            1. Browse `GET /api/products?page=1&pageSize=20`. Copy an in-stock product's `id`.
+            2. Register a customer or log in under **Identity**. Copy `token` from the response.
+            3. Click **Authorize** and paste the token alone. Swagger adds the `Bearer` prefix.
+            4. Call `POST /api/carts/me/items` with `{"productId":"<product-id>","quantity":1}`.
+            5. Call `POST /api/orders/checkout` with `{}`, then `GET /api/orders/me` to see your order.
+
+            ### Access and errors
+            Catalog reads are public. Cart and order operations require a signed-in user.
+            Catalog writes and the all-orders list require the Admin role.
+            `400` indicates invalid input; `401` means authentication failed or is missing;
+            `403` means access is denied; `409` indicates a conflict with the current state.
+            """.Trim()
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -89,17 +105,10 @@ builder.Services.AddSwaggerGen(options =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Enter 'Bearer {your-token}' (e.g. 'Bearer eyJhbGc…'). Token from POST /api/identity/login"
+        Description = "Paste the token returned by register or login, without the Bearer prefix."
     });
 
-    options.AddSecurityRequirement(document =>
-    {
-        var bearerSchemeRef = new OpenApiSecuritySchemeReference(referenceId: "Bearer", hostDocument: document);
-        return new OpenApiSecurityRequirement
-        {
-            { bearerSchemeRef, new List<string>() }
-        };
-    });
+    options.OperationFilter<ECommerce.Api.Services.SwaggerAccessFilter>();
 });
 
 var app = builder.Build();
@@ -113,6 +122,7 @@ app.UseSwaggerUI(options =>
 {
     options.SwaggerEndpoint("/swagger/v1/swagger.json", "E-Commerce API v1");
     options.RoutePrefix = "swagger";
+    options.EnableFilter();
 });
 
 app.UseHttpsRedirection();
