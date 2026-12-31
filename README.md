@@ -27,7 +27,7 @@
 | **API Documentation** | Swagger UI + OpenAPI 3.0 JSON (always on, not dev-only) |
 | **Persistence Toggles** | `Database:Provider = Postgres | Mongo` (Identity always stays on Postgres) |
 | **Containerization** | Dockerfile (multi-stage) + docker-compose (5 services + volumes) |
-| **CI (GitHub Actions)** | Workflow runs build + 3 test layers on every push / PR. GHCR image push on main. See [.github/workflows/ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml) |
+| **CI (GitHub Actions)** | Workflow runs build + 3 test layers on every push / PR. See [.github/workflows/ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml) |
 | **Hosted deployment** | Render builds the repository Dockerfile. The API uses Neon PostgreSQL; `/api/categories` is the health-check path. |
 
 Explicitly out of scope (for now): payment gateway, shipping carriers, email, reviews, search, CDN, frontend.
@@ -82,7 +82,7 @@ ECommerce.slnx
 └── tests/
     ├── ECommerce.Domain.UnitTests/           116 tests — pure domain invariants
     ├── ECommerce.Application.UnitTests/       32 tests — handlers with NSubstitute mocks
-    └── ECommerce.Api.IntegrationTests/       13 tests  — WebApplicationFactory + Testcontainers.PostgreSql
+    └── ECommerce.Api.IntegrationTests/        22 tests — WebApplicationFactory + Testcontainers.PostgreSql
 ```
 
 ### Persistence — Dual provider toggle
@@ -192,7 +192,7 @@ New users are automatically assigned the `Customer` role. Elevate to `Admin` via
 
 ## 🧪 Testing
 
-Phase 6 delivered **161/161 tests across 3 layers**. Run them:
+Phase 6 delivered the test suite, since grown to **170/170 tests across 3 layers**. Run them:
 
 ```bash
 # All 3 test projects (sequential):
@@ -207,7 +207,7 @@ Current scoreboard:
 |---|---|---|---|
 | **Domain.UnitTests** | 116 | ~1 s | xUnit + FluentAssertions. No I/O allowed. Tests entity/value-object invariants. |
 | **Application.UnitTests** | 32 | ~15 s | xUnit + FluentAssertions + **NSubstitute 6.x**. Handlers invoked directly with substituted repositories, ICurrentUser, IDateTimeProvider. Mapster config cloned per class (isolation). |
-| **Api.IntegrationTests** | 13 | ~25 s | xUnit + `WebApplicationFactory<Program>` + **Testcontainers.PostgreSql** (throwaway postgres:16-alpine per collection). Full HTTP pipeline incl. JWT auth, EF migrations, Identity seed. Shared via `[CollectionDefinition]` so 3 test classes reuse ONE container. |
+| **Api.IntegrationTests** | 22 | ~25 s | xUnit + `WebApplicationFactory<Program>` + **Testcontainers.PostgreSql** (throwaway postgres:16-alpine per collection). Full HTTP pipeline incl. JWT auth, EF migrations, Identity seed. Shared via `[CollectionDefinition]` so 3 test classes reuse ONE container. |
 
 ### Educational highlights in the tests
 
@@ -297,12 +297,34 @@ dotnet ef database update \
 See [ROADMAP.md](file:///home/michael/projects/learning/c#/E-commerce_Api/ROADMAP.md) for the complete phase-by-phase plan.
 
 Phase legend — **Completed phases (9/9)**:
-- ✅ 0 Environment, 1 Solution structure, 2 Domain, 3 Application, 4 Infrastructure, 5 Presentation (API + Mongo), 6 Testing (161 tests), 7 Docker Containerization
-- ✅ **8 GitHub Actions — CI** · Build + 3 test layers on every push / PR + GHCR image push on main → [ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml)
+- ✅ 0 Environment, 1 Solution structure, 2 Domain, 3 Application, 4 Infrastructure, 5 Presentation (API + Mongo), 6 Testing (170 tests), 7 Docker Containerization
+- ✅ **8 GitHub Actions — CI** · Build + 3 test layers on every push / PR → [ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml)
 - **9 Deployment** · The original EC2/RDS exercise has been retired. For current Render and Neon instructions, see the [migration playbook](Restructure.md).
 
 
-## 🔵 PHASE 8 — GitHub Actions: Continuous Integration
+## 🔵 Continuous Integration (current state)
+
+`.github/workflows/ci.yml` runs a single job, **`Build + Test`** (`build_and_test`), on
+every push and pull request to `main`, `dev`, and `feat/**` / `fix/**` / `feature/**` /
+`chore/**` branches, plus a manual `workflow_dispatch` trigger. The job:
+
+1. `actions/checkout`
+2. Setup the .NET 10 SDK (`10.0.x`)
+3. `dotnet restore`
+4. `dotnet build --no-restore -c Release`
+5. run the three test layers in separate steps — Domain, Application, Integration
+6. upload the `.trx` results as a build artifact
+
+`Build + Test` is the only required status check on `main`.
+
+> **Retired:** the workflow once also ran a `docker_push` job that built and pushed an
+> image to **GHCR** (GitHub Container Registry) on `main`. That job has been removed —
+> Render builds the repository `Dockerfile` itself, so no registry push is required.
+> The walkthrough below is the original Phase 8 learning material, kept for reference.
+> Treat the **GHCR / Docker Hub** steps in it as historical: they no longer describe
+> the pipeline.
+
+### Historical walkthrough (Phase 8 — GHCR job retired)
 
 ### Goal (per ROADMAP.md lines 328–351)
 
@@ -313,7 +335,7 @@ Push to `main` (or open a PR) → GitHub **automatically** runs:
 4. `dotnet build --no-restore`
 5. (Optional but required for integration tests) spin up a PostgreSQL service container
 6. `dotnet test --no-build`
-7. ✅ On SUCCESS → `docker build` + tag image + push to **GHCR** (GitHub Container Registry) or Docker Hub
+7. (Retired) On SUCCESS → `docker build` + tag image + push to **GHCR** or Docker Hub
 ❌ Failure at any step → red ✖️ on the commit / PR.
 
 ### Step-by-step plan for you (open a PR and go step by step)
@@ -495,15 +517,18 @@ Common **first-run failures** to expect (and learn from):
 Iterate on the workflow until you see:
 
 ```
-✅ build_and_test  —  build + test  succeeded (all 161 tests passing)
-✅ docker_push     —  skipped on PR, runs on push to main only
+✅ build_and_test  —  build + test  succeeded (all 170 tests passing)
+✅ docker_push     —  retired; this job no longer exists
 ```
 
 Once green, test the failure path by **intentionally breaking one line** (e.g. change a `dotnet build` parameter to a non-existent config) and push. You must see the **red X** badge. Revert the break and confirm green again. This confirms the workflow actually validates commits.
 
 ---
 
-### 🔹 Step 5 — Verify the GHCR image was actually pushed
+### 🔹 Step 5 — (RETIRED) Verify the GHCR image was actually pushed
+
+> This step is historical. The GHCR push job has been removed and no image is published
+> to a registry; Render builds the repository `Dockerfile` directly.
 
 After a green push to `main`:
 1. Go to your GitHub profile → **Packages**
@@ -553,9 +578,8 @@ If you prefer **Docker Hub** instead of GHCR:
 ### ✅ Phase 8 self-checklist — you're done when:
 
 - [ ] Every push / PR → Actions tab runs `build_and_test` with 0 errors
-- [ ] 161 tests (or the number you have) show **Passed** in the step log
+- [ ] 170 tests show **Passed** in the step log
 - [ ] Breaking a test → red ✖️; fixing → green ✔️
-- [ ] On success of a push to `main`, workflow pushes an image to `ghcr.io` / Docker Hub
 - [ ] README shows CI status badge with live state
 
 ---
@@ -566,7 +590,11 @@ Render runs the API container on port `8080`. Database credentials, the JWT sign
 
 For a read-only smoke check, open the [product catalog](https://e-commerce-api-k160.onrender.com/api/products) or the [OpenAPI document](https://e-commerce-api-k160.onrender.com/swagger/v1/swagger.json). Swagger's **Try it out** sends real requests to the service you're viewing; use your local API for disposable write tests.
 
-**Cold start:** The service's idle duration and the first request's response time were not measured during hosted verification.
+**HTTPS and the Render proxy:** Render terminates TLS at its edge and forwards plain HTTP to the container on port `8080` (`ASPNETCORE_URLS=http://+:8080`). The app therefore never serves HTTPS itself in Production, so `app.UseHttpsRedirection()` is enabled only *outside* Production — calling it in Production logs `Failed to determine the https port for redirect` and adds a pointless extra round trip. Render's edge already redirects HTTP clients to HTTPS.
+
+**Cold start:** this runs on Render's free tier, which spins a service down after a period of inactivity, so the first request after an idle window pays a cold-start penalty. The exact idle threshold and first-request latency were not measured during hosted verification.
+
+**Dependency licensing:** `MediatR` is pinned to **12.5.0**, the last release published under Apache-2.0. That keeps the project free of any commercial-licence obligation and removes the startup licence warning that later versions log. See [FollowUp-Playbook.md](FollowUp-Playbook.md) Stage 4 for the decision and reasoning.
 
 ### Historical lessons from the retired EC2 deployment (not current setup instructions)
 

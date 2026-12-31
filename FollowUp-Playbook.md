@@ -468,20 +468,33 @@ git add README.md Restructure.md FollowUp-Playbook.md
 git commit -m "docs: align deployment documentation with the current pipeline"
 ```
 
+### Completion (2026-12-31, Stage 6 — COMPLETE)
+
+- The README's GHCR walkthrough is now headed **Continuous Integration (current state)**
+  with the current single `Build + Test` job described, and the GHCR `docker_push` job
+  is explicitly marked **Retired**; the historical walkthrough is kept for reference
+  under a "GHCR job retired" banner.
+- Test counts in the README were aligned with the current suite: **170** total
+  (116 domain, 32 application, 22 integration).
+- The MediatR decision, the Render HTTPS/proxy behavior, and the free-tier cold start
+  are documented in the README's "Hosted deployment: Render + Neon" section.
+- Stages 4 and 5 above are recorded as complete with their decisions and dates.
+
 ## Sequencing And Risk
 
-| Stage | Risk | Blocks | Notes |
-|---|---|---|---|
-| 0 | None | nothing | measurement only |
-| 1 | Low | Stage 4 | behaviour-preserving pins |
-| 2 | Medium | nothing | touches Identity and EF |
-| 3 | Low | nothing | tests only |
-| 4 | High | nothing | may become its own project |
-| 5 | Medium | nothing | runtime behaviour on the hosted service |
-| 6 | Low | nothing | documentation and merge |
+| Stage | Risk | Blocks | Status | Notes |
+|---|---|---|---|---|
+| 0 | None | nothing | ✅ complete | measurement only |
+| 1 | Low | Stage 4 | ✅ complete | behaviour-preserving pins |
+| 2 | Medium | nothing | ✅ complete | touches Identity and EF |
+| 3 | Low | nothing | ✅ complete | tests only |
+| 4 | High | nothing | ✅ complete | split to `chore/mediatr-license`; decision = pin 12.5.0 |
+| 5 | Medium | nothing | ✅ complete | `chore/render-proxy-and-docs`; Option A |
+| 6 | Low | nothing | ✅ complete | documentation + merge |
 
-Stages 1 through 3 are independent of 4 and 5 and can be done in one sitting.
-Stage 4 needs a decision from the project owner before any code is written.
+Stages 1 through 3 were delivered on `chore/followup-hardening`; Stage 4 on
+`chore/mediatr-license`; Stages 5 and 6 on `chore/render-proxy-and-docs`. Each branch
+is promoted `-> dev -> main`, then `main` is synced back to `dev`.
 
 ## Handoff Prompt For Any Agent
 
