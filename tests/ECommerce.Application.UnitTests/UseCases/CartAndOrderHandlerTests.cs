@@ -69,7 +69,7 @@ public sealed class CartAndOrderHandlerTests
         var result = await handler.Handle(cmd, CancellationToken.None);
 
         result.Should().NotBeNull();
-        await _carts.Received(1).AddAsync(Arg.Is<Cart>(c => c.CustomerId == _customerId), Arg.Any<CancellationToken>());
+        await _carts.Received(1).AddAsync(Arg.Is<Cart>(c => c!.CustomerId == _customerId), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class CartAndOrderHandlerTests
         cart.AddItem(productId2, 1, Money.Create(20m, "USD"));
 
         _carts.GetByCustomerIdWithItemsAsync(_customerId, Arg.Any<CancellationToken>()).Returns(cart);
-        _products.GetByIdsAsync(Arg.Is<IEnumerable<Guid>>(ids => ids.Count() == 2), Arg.Any<CancellationToken>())
+        _products.GetByIdsAsync(Arg.Is<IEnumerable<Guid>>(ids => ids!.Count() == 2), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, Product>
             {
                 [productId1] = product1,

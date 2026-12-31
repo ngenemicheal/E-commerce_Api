@@ -56,7 +56,7 @@ public sealed class ProductHandlerTests
         result.Price.Currency.Should().Be("USD");
         result.StockQuantity.Should().Be(50);
         result.CategoryName.Should().Be("Books");
-        await _products.Received(1).AddAsync(Arg.Is<Product>(p => p.Name == "Great Book"), Arg.Any<CancellationToken>());
+        await _products.Received(1).AddAsync(Arg.Is<Product>(p => p!.Name == "Great Book"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
