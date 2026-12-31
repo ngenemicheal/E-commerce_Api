@@ -10,12 +10,21 @@ namespace ECommerce.Infrastructure.Extensions;
 
 public static class DatabaseSeeder
 {
-    public static async Task MigrateAndSeedAsync(IServiceProvider services)
+    public static async Task MigrateAndSeedAsync(
+        IServiceProvider services,
+        IConfiguration configuration)
     {
+        var adminEmail = configuration["BootstrapAdmin:Email"];
+        var adminPassword = configuration["BootstrapAdmin:Password"];
+        if (string.IsNullOrWhiteSpace(adminEmail))
+            throw new InvalidOperationException("BootstrapAdmin:Email is required.");
+        if (string.IsNullOrWhiteSpace(adminPassword))
+            throw new InvalidOperationException("BootstrapAdmin:Password is required.");
+
         using var scope = services.CreateScope();
         var scoped = scope.ServiceProvider;
-        var config = scoped.GetRequiredService<IConfiguration>();
-        var dbProvider = config.GetValue<string>("Database:Provider") ?? "Postgres";
+
+        var dbProvider = configuration.GetValue<string>("Database:Provider") ?? "Postgres";
 
         if (!string.Equals(dbProvider, "Mongo", StringComparison.OrdinalIgnoreCase))
         {
@@ -27,7 +36,7 @@ public static class DatabaseSeeder
         var userManager = scoped.GetRequiredService<UserManager<AppUser>>();
 
         await SeedRolesAsync(roleManager);
-        await SeedAdminUserAsync(userManager);
+        await SeedAdminUserAsync(userManager, adminEmail, adminPassword);
     }
 
     private static async Task SeedRolesAsync(RoleManager<IdentityRole<Guid>> roleManager)
@@ -41,11 +50,11 @@ public static class DatabaseSeeder
         }
     }
 
-    private static async Task SeedAdminUserAsync(UserManager<AppUser> userManager)
+    private static async Task SeedAdminUserAsync(
+        UserManager<AppUser> userManager,
+        string adminEmail,
+        string adminPassword)
     {
-        const string adminEmail = "admin@example.com";
-        const string adminPassword = "Admin123!";
-
         var existing = await userManager.FindByEmailAsync(adminEmail);
         if (existing is not null)
         {

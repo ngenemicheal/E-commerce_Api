@@ -2,10 +2,11 @@
 
 > Production-style e-commerce REST API built with **ASP.NET Core 10**, following Clean Architecture +
 > practical Domain-Driven Design (DDD). Includes EF Core / PostgreSQL persistence, optional MongoDB
-> side-by-side provider toggle, ASP.NET Core Identity + JWT auth, Swagger UI, 161 automated tests
+> side-by-side provider toggle, ASP.NET Core Identity + JWT auth, Swagger UI, automated tests
 > (domain / application / integration with Testcontainers), a 5-service Docker Compose stack,
-> **GitHub Actions CI (build + test on every push / PR) and CD (tag → SSH deploy to AWS EC2 + managed RDS)**.
-> Live deployment at http://13.246.197.212:8080/swagger.
+> GitHub Actions CI and a Docker deployment on Render backed by Neon PostgreSQL.
+
+**Live API:** https://e-commerce-api-k160.onrender.com · [Interactive Swagger docs](https://e-commerce-api-k160.onrender.com/swagger/) · [Public categories](https://e-commerce-api-k160.onrender.com/api/categories)
 
 ---
 
@@ -27,7 +28,7 @@
 | **Persistence Toggles** | `Database:Provider = Postgres | Mongo` (Identity always stays on Postgres) |
 | **Containerization** | Dockerfile (multi-stage) + docker-compose (5 services + volumes) |
 | **CI (GitHub Actions)** | Workflow runs build + 3 test layers on every push / PR. GHCR image push on main. See [.github/workflows/ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml) |
-| **CD (GitHub Actions)** | Tag `v*` → SSH into EC2 → `docker compose pull && up -d` → health curl against `/api/categories`. See [.github/workflows/cd.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/cd.yml) |
+| **Hosted deployment** | Render builds the repository Dockerfile. The API uses Neon PostgreSQL; `/api/categories` is the health-check path. |
 
 Explicitly out of scope (for now): payment gateway, shipping carriers, email, reviews, search, CDN, frontend.
 
@@ -168,7 +169,7 @@ Migrations + seed run on startup — database is ready before first request.
 
 ---
 
-## 🔐 Seeded credentials (auto-created on first run)
+## 🔐 Local development credentials (not for the hosted API)
 
 | Email | Password | Role |
 |---|---|---|
@@ -298,7 +299,7 @@ See [ROADMAP.md](file:///home/michael/projects/learning/c#/E-commerce_Api/ROADMA
 Phase legend — **Completed phases (9/9)**:
 - ✅ 0 Environment, 1 Solution structure, 2 Domain, 3 Application, 4 Infrastructure, 5 Presentation (API + Mongo), 6 Testing (161 tests), 7 Docker Containerization
 - ✅ **8 GitHub Actions — CI** · Build + 3 test layers on every push / PR + GHCR image push on main → [ci.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/ci.yml)
-- ✅ **9 CD + Deployment Considerations** · SSH tag-deploy to AWS EC2 + managed RDS Postgres (free tier) → live endpoint http://13.246.197.212:8080/swagger · [cd.yml](file:///home/michael/projects/learning/c#/E-commerce_Api/.github/workflows/cd.yml)
+- **9 Deployment** · The original EC2/RDS exercise has been retired. For current Render and Neon instructions, see the [migration playbook](Restructure.md).
 
 
 ## 🔵 PHASE 8 — GitHub Actions: Continuous Integration
@@ -559,171 +560,15 @@ If you prefer **Docker Hub** instead of GHCR:
 
 ---
 
-## 🟢 PHASE 9 — Continuous Deployment + Deployment Considerations
+## Hosted deployment: Render + Neon
 
-### Goal (per ROADMAP.md lines 354–366)
+Render runs the API container on port `8080`. Database credentials, the JWT signing key, and bootstrap admin settings belong in Render's environment, not in Git. The [migration playbook](Restructure.md) lists the settings and the PR sequence: migration branch to `dev`, then `dev` to `main`.
 
-CI passes → **automatic release / delivery** of the verified image. Concepts:
+For a read-only smoke check, open the [product catalog](https://e-commerce-api-k160.onrender.com/api/products) or the [OpenAPI document](https://e-commerce-api-k160.onrender.com/swagger/v1/swagger.json). Swagger's **Try it out** sends real requests to the service you're viewing; use your local API for disposable write tests.
 
-- **CI vs CD**: CI = every commit *verified* (build + test + docker push). CD = every *verified commit* is ready/shipped to production.
-- **Deployment triggers**: release tag push (`v1.0.0`) vs push to `main` vs manual approval.
-- **Deployment targets** (real-world options — you don't have to set them all up):
-  - **VPS with Docker + docker-compose**: SSH in → `docker compose pull && docker compose up -d`
-  - **Azure App Service / AWS ECS Fargate**: managed PaaS for containers
-  - **Kubernetes / Azure Container Apps**: orchestrators for scaling
-- **Deployment concerns** (think through each — you don't have to implement them, but know them):
-  - Migrations: run *inside startup* (our current approach) vs an out-of-process pre-deploy job? What if migration fails?
-  - Secrets in production: use managed identity + Azure KeyVault / AWS SSM. Never hard-code JWT secret or DB password in the image.
-  - Reverse proxy: nginx / Caddy with Let's Encrypt HTTPS in front of Kestrel.
-  - Domain + DNS: point `api.yourdomain.com` at VPS / load-balancer IP.
-  - Backups: automatic pg_dump snapshots, retention policy, test that restoring them actually works.
+**Cold start:** The service's idle duration and the first request's response time were not measured during hosted verification.
 
-### Suggested minimal CD you can implement for practice (pick ONE target):
-
-#### Option A — "Tag = deploy to VPS" (cheapest, full-stack learning)
-
-1. Get the cheapest VPS you can (DigitalOcean droplet, Hetzner CX11, Oracle free tier). Install Docker.
-2. `scp` your `docker-compose.yml` to it (strip the `build:` block under `api:` and replace with `image: ghcr.io/<you>/ecommerce-api:latest`).
-3. Create `cd.yml` workflow that:
-   - Runs **only on `v*` tags** (`on: push: tags: ['v*']`)
-   - Waits for CI (jobs: `needs: [build_and_test]`)
-   - SSHes into VPS via `appleboy/ssh-action@v1` with secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`
-   - Runs on VPS:
-     ```bash
-     set -e
-     cd /opt/ecommerce
-     echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-     docker compose pull api
-     docker compose up -d api
-     docker image prune -af
-     ```
-4. Create a git tag `git tag v0.1.0 && git push origin v0.1.0` → Actions triggers CD → VPS now runs the new image.
-
-#### Option B — "Azure App Service for Containers" (most PaaS-like, no ssh)
-
-- Azure Portal → Create **App Service** → Publish = **Docker Container** → Image source = `GHCR`.
-- Use `azure/webapps-deploy@v3` GitHub Action with publish profile secret.
-- Every tag push deploys to the slot you define.
-
-#### Option C — Concepts only (no infra needed, just docs for extra credit)
-
-For the assignment (roadmap line 365: *"For the assignment, CI is sufficient. CD is conceptual documentation unless doing extra credit."*), you can simply **document the deployment options** in a `docs/deployment.md` file. Write 3 paragraphs for each option: "What it is / How would I set it up / Pros vs cons".
-
-### ✅ Phase 9 self-checklist
-
-- [x] You can explain the difference between CI and CD to another learner
-- [x] You know at least 2 ways to trigger a deployment (tag push / push-to-main / manual / release)
-- [x] You've practiced with ONE deployment target OR documented 3 conceptual options
-- [x] You understand the 5 production concerns listed above (migrations, secrets, TLS, domain, backups)
-- [x] `git tag v1.0.0 && git push origin v1.0.0` → app auto-deploys to live AWS URL (see below)
-
----
-
-## 🌐 Live Deployment (Phase 9 — AWS EC2 + RDS)
-
-As of `v1.0.0`, the API runs on real **AWS Free Tier** infrastructure in `af-south-1` (Cape Town):
-
-| URL | Purpose |
-|---|---|
-| **http://13.246.197.212:8080/swagger/index.html** | ✅ Public Swagger UI (HTTP only; TLS + custom domain = Phase 10/extension work) |
-| http://13.246.197.212:8080/api/products | REST endpoint → `PagedResponse<ProductResponse>` JSON |
-
-Seeded credentials on the live deployment (RDS-persisted, identical to local compose):
-
-| Email | Password | Role |
-|---|---|---|
-| `admin@example.com` | `Admin123!` | Admin + Customer |
-| `customer@example.com` | `Customer@example.com!` | Customer |
-
-### AWS stack used (both Free Tier eligible)
-
-| AWS Service | Instance name | Shape / engine | Why chosen |
-|---|---|---|---|
-| **RDS** | `ecommerce-pg` | PostgreSQL SECOND 18.3, `db.t4g.micro`, 20 GB gp2 | Persistent managed DB. Backups + patching handled. Identity + catalog data survive any number of container restarts, `docker compose down`, or EC2 re-images. |
-| **EC2** | `ecommerce-vm` | Ubuntu 24.04 LTS, `t3.micro` (x86), 8 GB gp3 | Single "cloud laptop" running Docker CE 29 + compose-plugin v2. Image pulled from `ghcr.io/ngenemicheal/e-commerce_api:latest` on every CD run. SSH-key only (RSA 2048 `.pem`) — password login disabled. |
-
-### 5-command smoke test against the live endpoint
-
-Run these from any internet-connected machine (no VPN, no AWS creds, no local Docker required):
-
-```bash
-# 1. Anon category list (proves API → RDS read path works)
-curl -s http://13.246.197.212:8080/api/categories | python3 -m json.tool
-
-# 2. Anon admin-only POST → expect HTTP 401 (auth middleware guarding admin routes)
-curl -s -o /dev/null -w "HTTP %{http_code}\n" \
-  -X POST -H "Content-Type: application/json" \
-  -d '{"name":"anon-test","slug":"anon-test","description":"x"}' \
-  http://13.246.197.212:8080/api/categories
-
-# 3. Admin login → get JWT (proves Identity + ASP.NET Core Identity tables on RDS)
-JWT=$(curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"Admin123!"}' \
-  http://13.246.197.212:8080/api/identity/login \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
-echo "Got ${#JWT}-char JWT"
-
-# 4. Authenticated category create → 201, persisted to RDS
-CID=$(curl -s -X POST \
-  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
-  -d '{"name":"Live Deploy Test","slug":"live-deploy-test","description":"created via curl against live AWS"}' \
-  http://13.246.197.212:8080/api/categories \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
-echo "Created category id=$CID"
-
-# 5. Retrieve it back anonymously (proves persistence across HTTP calls)
-curl -s "http://13.246.197.212:8080/api/categories/$CID" | python3 -m json.tool
-```
-
-### CD workflow (how tags become live deployments)
-
-Trigger deployments with a Git annotated tag:
-
-```bash
-# After a feature has been merged to main through the dev branch:
-git checkout main && git pull origin main
-git tag -a v1.1.0 -m "v1.1.0 — one-line summary of what changed"
-git push origin v1.1.0
-```
-
-GitHub Actions → **CD — Deploy to AWS EC2 (SSH pull)** workflow runs these exact steps on the EC2 box:
-
-1. Open an SSH session using secret `SSH_PRIVATE_KEY` (RSA 2048 `.pem`) → host `13.246.197.212` → user `ubuntu`.
-2. `docker compose pull` against GHCR image `ghcr.io/ngenemicheal/e-commerce_api:latest`.
-3. `docker compose up -d --remove-orphans` → rolling-recreate the single `ecommerce-api` container.
-4. Prune old images to save disk on the 8 GB EC2 root.
-5. Sleep 25 s → wait for ASP.NET boot + MigrateAndSeed → loop 9 attempts → `curl -sf http://127.0.0.1:8080/api/categories` → reports ✅ / ❌.
-
-### Anti-drift branching rules (enforced from v1.0.0 onward)
-
-The exact merge chain used in this project. Do **not** commit directly on `dev` or `main`:
-
-```
-feat/phase-X-new-thing  (daily work here. CI runs on push.)
-        ↓ merge (PR or local --no-ff)
-       dev              (integration branch. CI + manual CD runs here.)
-        ↓ merge --no-ff (after phase passes all tests & manual QA)
-      main              (release line. CI + docker_push to GHCR runs here.)
-        ↓ merge --no-edit (CLOSE THE GAP. Prevents drift like main 1-commit ahead.)
-       dev              (now points at the same commit as main again.)
-```
-
-Commands to produce a release tag without leaving `dev` behind:
-
-```bash
-# Precondition: the phase feature branch was already merged to dev.
-git checkout main && git pull origin main
-git merge --no-ff dev -m "Merge dev → main: v1.1.0 release"
-git push origin main
-git tag -a v1.1.0 -m "v1.1.0 — summary of deliverables"
-git push origin v1.1.0
-# ===== MISSING STEP THAT CAUSES DRIFT — DO NOT SKIP =====
-git checkout dev && git pull origin dev
-git merge --no-edit main
-git push origin dev
-```
-
-### Hard-won Phase 8 + 9 lessons (not from tutorials)
+### Historical lessons from the retired EC2 deployment (not current setup instructions)
 
 Documented here so future-you doesn't re-learn them the hard way:
 

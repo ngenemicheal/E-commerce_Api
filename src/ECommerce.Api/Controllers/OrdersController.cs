@@ -22,6 +22,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("checkout")]
+    [EndpointSummary("Place an order from your cart")]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(OrderResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -34,6 +35,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("{id:guid}", Name = nameof(GetById))]
+    [EndpointSummary("Look up an order and its items")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(OrderResponse))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -44,6 +46,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("me")]
+    [EndpointSummary("Page through your orders")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedResponse<OrderResponse>))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -56,6 +59,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("admin/all")]
+    [EndpointSummary("List orders across all customers")]
     [Authorize(Roles = nameof(Role.Admin))]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedResponse<OrderResponse>))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -70,6 +74,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [EndpointSummary("Cancel an order if its current status allows it")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(OrderResponse))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
