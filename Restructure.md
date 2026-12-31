@@ -276,6 +276,20 @@ are deferred until after the migration.
 
 ## Stage 5: Finalize and Merge Safely
 
+**Status: Complete.** PR #2 (`dev` -> `main`) was merged as commit `b9d41a0`
+after CI passed, and `dev` was then fast-forwarded to that same commit, so `dev`
+and `main` are identical and hold no divergent code.
+
+The `main` pipeline reported one failure: the `Docker Build + Push to GHCR` job
+stopped with `blob unknown to registry`. That job is not needed by Render, which
+builds the Dockerfile from the branch, so it was removed on `chore/ci-cleanup`.
+`README.md` still contains the Phase 9 walkthrough that documents publishing and
+pulling that image, which no longer matches the workflow.
+
+Remaining operator step: point the Render service at `main` and redeploy. When
+this was written, the hosted URL did not accept a connection, so the redeploy and
+a post-deploy smoke check were still outstanding.
+
 ### Goal
 - Clean up documentation
 - merge safely through `dev`
@@ -317,12 +331,113 @@ git grep -n -i -E 'Password=|SecretKey|PRIVATE KEY|ghp_|github_pat_' -- '*.yml' 
 
 ## Optional Follow-Up Stage
 
-This is not required for the Render migration, but should be tracked separately:
-- package vulnerability remediation
-- dependency pin cleanup
-- warning cleanup in tests
-- MediatR licensing decision for production use
-- HTTPS/proxy behavior review on Render
+None of these block the migration. Each entry records the evidence found when the
+migration was verified, plus the smallest useful next step. They are ordered by
+risk, not by effort.
+
+### 1. Package vulnerability remediation
+
+Evidence from `dotnet list package --vulnerable --include-transitive`:
+
+| Package | Resolved | Severity | Advisory |
+|---|---|---|---|
+| `Microsoft.Bcl.Cryptography` | 10.0.2 | High | GHSA-jhxf-6qff-p2jg |
+| `Microsoft.Extensions.Identity.Core` | 10.0.11 | High | GHSA-fq9x-gv3c-8fxr |
+| `Microsoft.AspNetCore.Identity.EntityFrameworkCore` | 10.0.11 | Moderate | GHSA-47j5-f64q-w7xc |
+| `SSH.NET` | 2023.0.0 | High | GHSA-q939-rpr3-3284 |
+
+- The first three are part of the deployed API. `Microsoft.Bcl.Cryptography`
+  arrives transitively with the Identity/EF stack; the other two are direct
+  references in `ECommerce.Infrastructure`.
+- `SSH.NET` is test-only. It comes from `Testcontainers.PostgreSql` and never
+  reaches the container image, so it is a lower priority than its severity suggests.
+- The Identity/EF packages move as a family and are pinned at `10.0.11` in two
+  projects, so the fix is to move the whole family to a patched release rather than
+  bumping one package. Overriding `Microsoft.Bcl.Cryptography` alone requires an
+  explicit reference.
+- Next step: check NuGet for a patched `10.0.x` of the Identity/EF family. If no fix
+  is published yet, record a review date instead of suppressing the warning.
+
+### 2. Dependency pin cleanup
+
+Evidence:
+- `src/ECommerce.Application/ECommerce.Application.csproj` uses `Version="*"` for
+  `MediatR`, `Mapster`, `Mapster.DependencyInjection`, and
+  `FluentValidation.DependencyInjectionExtensions`. They currently resolve to
+  MediatR 15.0.0, Mapster 10.0.16, and FluentValidation 12.2.0. A floating version
+  means a restore can change them with no commit, which is how the MediatR
+  licensing change in item 4 arrived silently.
+- `NSubstitute` is pinned to `5.3.5` but resolves to `6.0.0` (NU1603) in both unit
+  test projects.
+- `Testcontainers.PostgreSql` is pinned to `3.11.1` but resolves to `4.0.0` (NU1603).
+- `Microsoft.AspNetCore.Mvc.Testing` and `System.Net.Http.Json` are pinned to
+  `9.0.0` inside a `net10.0` test project.
+- `System.Net.Http.Json` does not need a reference at all (NU1510).
+- Swashbuckle is referenced five times (the meta-package plus four sub-packages),
+  all at `10.2.3`.
+- Next step: replace every `*` with an explicit version, align each pin with the
+  version that actually resolves, and consider `Directory.Packages.props` so
+  versions live in one file instead of being spread across project files.
+
+### 3. Warning cleanup in tests
+
+Evidence: 10 nullable-reference warnings across 5 locations, all inside
+`tests/ECommerce.Application.UnitTests`:
+- `TestHelper.cs:39` (CS8600)
+- `UseCases/CartAndOrderHandlerTests.cs:72` (CS8602) and `:151` (CS8604)
+- `UseCases/CategoryHandlerTests.cs:43` (CS8602)
+- `UseCases/ProductHandlerTests.cs:59` (CS8602)
+
+Each one is a dereference of a value the compiler considers possibly null, so the
+fix is either a real assertion (`result.Should().NotBeNull()`) or a null-forgiving
+operator where the test already knows the value is present. The NU1510 and NU1603
+warnings disappear as part of item 2.
+
+### 4. MediatR licensing decision for production use
+
+This carries the largest potential cost, and unlike the other items it already
+affects the current code:
+- The repo resolves `MediatR` **15.0.0**. MediatR 12.5.0 was the last release under
+  Apache-2.0. From MediatR 13.0.0 (released 2025-07-02) the library is owned by
+  Lucky Penny Software and dual-licensed: the reciprocal copyleft RPL-1.5, or a
+  paid commercial licence.
+- Without a licence key MediatR logs a licensing warning and is permitted for
+  development and testing only, so a decision is needed before treating this API
+  as production software.
+- MediatR is load-bearing here. It appears in 31 files: the controllers, 22 use
+  cases, and `Behaviors/ValidationBehavior.cs`. Removing it is a refactor, not a
+  version change.
+- Options: confirm eligibility for the free community tier, buy a commercial
+  licence key, pin back to 12.5.0 (the last Apache-2.0 release), accept the RPL-1.5
+  obligations, or replace MediatR with plain handlers.
+- Whichever option is chosen, pin MediatR to an explicit version so the licence
+  terms cannot change under the project again (see item 2).
+
+### 5. HTTPS/proxy behavior review on Render
+
+This is the subtlest item. Render terminates TLS at its edge proxy and forwards
+plain HTTP to the container on port `8080`; that matches the app's configuration
+(`ASPNETCORE_URLS=http://+:8080`). The mismatch is that
+`app.UseHttpsRedirection()` in `src/ECommerce.Api/Program.cs` runs unconditionally
+and the app performs no forwarded-header handling.
+
+Because the container only ever receives HTTP, the middleware has no HTTPS port to
+redirect to, so it logs a "Failed to determine the https port for redirect" warning
+on the first request that reaches it. It can also answer with a redirect to an
+HTTPS URL, which costs an extra round trip and looks like a failure to any client
+or health check that does not follow redirects.
+
+Two ways to resolve it:
+- Add `UseForwardedHeaders` (honouring `X-Forwarded-Proto`, with `KnownProxies` or
+  `KnownNetworks` set) **before** `UseHttpsRedirection`, so the app learns the
+  original request already arrived over HTTPS and skips the redirect.
+- Or drop `UseHttpsRedirection` in Production, since Render already enforces HTTPS
+  at the edge.
+
+Next step: run `curl -sSI https://<render-host>/api/categories` and check whether
+the response is a `307`/`308` carrying an `https://` `Location` header, then look
+for the HTTPS-port warning in the Render logs. This was not verified during the
+migration because the hosted URL did not accept a connection at the time.
 
 ## Handoff Prompt For Any Agent
 
