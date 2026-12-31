@@ -342,6 +342,57 @@ curl -sSI https://e-commerce-api-k160.onrender.com/api/categories | head -20
 
 Look for `Failed to determine the https port for redirect` in the Render logs.
 
+### Investigation Result (2026-12-31)
+
+Hosted probe (recorded before any change):
+- `curl -sSI https://e-commerce-api-k160.onrender.com/api/categories` did **not**
+  complete. DNS resolves the host to Cloudflare in front of Render
+  (`gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net`), but the TLS handshake to
+  `216.24.57.18:443` timed out after 120 s on repeated attempts. General outbound
+  HTTPS works from this machine (`example.com` -> `200`), so this is the Render service
+  being suspended/cold on the free tier, not a local network problem. The hosted
+  redirect check therefore could not be observed directly; re-run it after the next
+  deploy.
+- Reproduced the scenario locally instead: run the API in Production with
+  `--no-launch-profile` and only an HTTP URL (`ASPNETCORE_URLS=http://localhost:5080`),
+  against the local Postgres/Mongo from `docker-compose.yml`.
+
+Local Production run, after the fix:
+- `Hosting environment: Production`, `Now listening on: http://localhost:5080`.
+- `GET /api/categories` -> `200`, `num_redirects=0`.
+- `/swagger/index.html` -> `200`, `/swagger/v1/swagger.json` -> `200`.
+- No `Failed to determine the https port for redirect` (or any `HttpsPolicy`) warning
+  in the startup log.
+
+Root cause confirmed: Render terminates TLS at its edge and forwards plain HTTP to the
+container, so `UseHttpsRedirection()` has no HTTPS port to redirect to.
+
+### Decision (2026-12-31, Stage 5 — COMPLETE)
+
+**Chosen option: Option A (minimal).**
+
+Reasoning:
+- Render already enforces HTTPS at the edge and redirects HTTP clients itself, so the
+  app gains nothing by redirecting a second time; skipping the middleware in Production
+  is the smallest change that removes the warning and the pointless extra hop.
+- Option A changes no trust boundary. Option B (`UseForwardedHeaders` with
+  `KnownProxies`/`KnownNetworks` cleared) trusts whatever `X-Forwarded-Proto` the
+  caller sends; that is only safe while the container is unreachable except through the
+  proxy. That assumption is avoidable when the simpler option is sufficient.
+
+Implementation:
+- [Program.cs](file:///home/michael/projects/learning/c#/E-commerce_Api/src/ECommerce.Api/Program.cs)
+  calls `app.UseHttpsRedirection()` only when the environment is not Production, with a
+  comment recording why.
+
+Residual risk / review date:
+- If the app is ever hosted somewhere that does not terminate TLS in front of it, the
+  redirect must be re-enabled for that environment. Re-check if the hosting topology
+  changes.
+
+Hosted smoke test (deferred): re-run `curl -sSI https://e-commerce-api-k160.onrender.com/api/categories`
+after deploying this branch, since the service was unreachable during the investigation.
+
 ### Option A: Minimal
 - Call `UseHttpsRedirection()` only outside Production, since Render already enforces
   HTTPS at the edge.
