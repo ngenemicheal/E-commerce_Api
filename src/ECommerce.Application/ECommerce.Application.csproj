@@ -5,10 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="*" />
-    <PackageReference Include="Mapster" Version="*" />
-    <PackageReference Include="Mapster.DependencyInjection" Version="*" />
-    <PackageReference Include="MediatR" Version="*" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageReference Include="Mapster" Version="10.0.16" />
+    <PackageReference Include="Mapster.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="MediatR" Version="15.0.0" />
   </ItemGroup>
 
   <PropertyGroup>
