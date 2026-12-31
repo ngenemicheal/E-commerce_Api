@@ -108,7 +108,14 @@ app.UseSwaggerUI(options =>
     options.RoutePrefix = "swagger";
 });
 
-app.UseHttpsRedirection();
+// Render terminates TLS at its edge proxy and forwards plain HTTP to the container
+// (ASPNETCORE_URLS=http://+:8080), so there is no HTTPS port to redirect to in
+// Production and the middleware logs "Failed to determine the https port for redirect".
+// Only redirect when the app itself serves HTTPS (local development).
+if (!app.Environment.IsProduction())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
