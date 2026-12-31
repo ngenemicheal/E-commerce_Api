@@ -36,7 +36,7 @@ public static class TestHelper
         svc.Email.Returns(email ?? $"user{id:N}@test.local");
         svc.Roles.Returns(roles.ToList().AsReadOnly());
         svc.IsAuthenticated.Returns(true);
-        svc.IsInRole(Arg.Any<string>()).Returns(args => roles.Contains((string)args[0], StringComparer.OrdinalIgnoreCase));
+        svc.IsInRole(Arg.Any<string>()).Returns(args => roles.Contains(args.Arg<string>(), StringComparer.OrdinalIgnoreCase));
         svc.GetUserIdOrThrow().Returns(id);
         return svc;
     }
